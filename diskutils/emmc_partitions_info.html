@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eMMC分区表解析器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            font-weight: 300;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .upload-section {
+            padding: 40px;
+            text-align: center;
+            border-bottom: 1px solid #eee;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+            margin: 20px 0;
+        }
+
+        .file-input {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .file-input-btn {
+            display: inline-block;
+            padding: 15px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 50px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .file-input-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.6);
+        }
+
+        .file-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .parse-btn {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 1.1em;
+            cursor: pointer;
+            margin: 20px 0;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(40, 167, 69, 0.4);
+        }
+
+        .parse-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(40, 167, 69, 0.6);
+        }
+
+        .parse-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .results-section {
+            padding: 40px;
+            display: none;
+        }
+
+        .partition-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .partition-table th {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 15px;
+            text-align: left;
+            font-weight: 500;
+        }
+
+        .partition-table td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .partition-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .partition-info {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .partition-info h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .info-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-label {
+            font-weight: 600;
+            color: #6c757d;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            color: #2c3e50;
+            font-size: 1.1em;
+        }
+
+        .error-message {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border: 1px solid #f5c6cb;
+        }
+
+        .success-message {
+            background: #d4edda;
+            color: #155724;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border: 1px solid #c3e6cb;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .footer {
+            background: #f8f9fa;
+            padding: 20px;
+            text-align: center;
+            color: #6c757d;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>eMMC分区表解析器</h1>
+            <p>基于Amlogic eMMC分区表格式的文件解析工具</p>
+        </div>
+
+        <div class="upload-section">
+            <h2>选择分区表文件</h2>
+            <p>支持解析eMMC分区表文件，显示分区信息、偏移量、大小等详细信息</p>
+
+            <div class="file-input-wrapper">
+                <input type="file" id="fileInput" class="file-input" accept=".bin,.img,.raw">
+                <label for="fileInput" class="file-input-btn">选择文件</label>
+            </div>
+
+            <div id="fileInfo" class="file-info">
+                <strong>已选择文件:</strong> <span id="fileName"></span><br>
+                <strong>文件大小:</strong> <span id="fileSize"></span>
+            </div>
+
+            <button id="parseBtn" class="parse-btn" disabled>解析分区表</button>
+
+            <div id="loading" class="loading">
+                <div class="spinner"></div>
+                <p>正在解析分区表...</p>
+            </div>
+        </div>
+
+        <div id="resultsSection" class="results-section">
+            <h2>分区表解析结果</h2>
+
+            <div id="partitionInfo" class="partition-info">
+                <h3>分区表概览</h3>
+                <div id="infoGrid" class="info-grid">
+                    <!-- 动态填充分区信息 -->
+                </div>
+            </div>
+
+            <h3>分区详细信息</h3>
+            <table id="partitionTable" class="partition-table">
+                <thead>
+                    <tr>
+                        <th>序号</th>
+                        <th>分区名称</th>
+                        <th>偏移量</th>
+                        <th>大小</th>
+                        <th>标志</th>
+                        <th>描述</th>
+                    </tr>
+                </thead>
+                <tbody id="partitionTableBody">
+                    <!-- 动态填充分区数据 -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="footer">
+            <p>基于 Amlogic eMMC 分区表格式 | 支持 MMC_PARTITIONS_MAGIC: "MPT"</p>
+        </div>
+    </div>
+
+    <script>
+        class PartitionParser {
+            constructor() {
+                this.fileInput = document.getElementById('fileInput');
+                this.parseBtn = document.getElementById('parseBtn');
+                this.fileInfo = document.getElementById('fileInfo');
+                this.fileName = document.getElementById('fileName');
+                this.fileSize = document.getElementById('fileSize');
+                this.loading = document.getElementById('loading');
+                this.resultsSection = document.getElementById('resultsSection');
+                this.partitionInfo = document.getElementById('partitionInfo');
+                this.infoGrid = document.getElementById('infoGrid');
+                this.partitionTableBody = document.getElementById('partitionTableBody');
+                this.uploadSection = document.querySelector('.upload-section');
+
+                this.selectedFile = null;
+                this.initEventListeners();
+            }
+
+            initEventListeners() {
+                this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
+                this.parseBtn.addEventListener('click', () => this.parsePartitionTable());
+            }
+
+            handleFileSelect(event) {
+                const file = event.target.files[0];
+                if (file) {
+                    this.selectedFile = file;
+                    this.fileName.textContent = file.name;
+                    this.fileSize.textContent = this.formatFileSize(file.size);
+                    this.fileInfo.style.display = 'block';
+                    this.parseBtn.disabled = false;
+                } else {
+                    this.selectedFile = null;
+                    this.fileInfo.style.display = 'none';
+                    this.parseBtn.disabled = true;
+                }
+            }
+
+            formatFileSize(bytes) {
+                if (bytes === 0) return '0 Bytes';
+                const k = 1024;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            }
+
+            async parsePartitionTable() {
+                if (!this.selectedFile) return;
+
+                this.loading.style.display = 'block';
+                this.parseBtn.disabled = true;
+
+                try {
+                    const arrayBuffer = await this.readFileAsArrayBuffer(this.selectedFile);
+                    const partitionData = this.parsePartitionData(arrayBuffer);
+                    this.displayResults(partitionData);
+                } catch (error) {
+                    this.showError('解析失败: ' + error.message);
+                } finally {
+                    this.loading.style.display = 'none';
+                    this.parseBtn.disabled = false;
+                }
+            }
+
+            readFileAsArrayBuffer(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = (e) => reject(new Error('文件读取失败'));
+                    reader.readAsArrayBuffer(file);
+                });
+            }
+
+            parsePartitionData(arrayBuffer) {
+                const dataView = new DataView(arrayBuffer);
+
+                // 检查文件大小是否足够
+                if (arrayBuffer.byteLength < 32) {
+                    throw new Error('文件太小，无法包含有效的分区表');
+                }
+
+                // 解析分区表头部
+                const magic = this.readString(dataView, 0, 4);
+                if (magic !== 'MPT') {
+                    throw new Error('无效的分区表格式，期望的魔数: MPT，实际: ' + magic);
+                }
+
+                const version = this.readString(dataView, 4, 12);
+                const partNum = dataView.getInt32(16, true); // little-endian
+                const checksum = dataView.getInt32(20, true);
+
+                // 验证分区数量
+                if (partNum <= 0) {
+                    throw new Error('无效的分区数量: ' + partNum);
+                }
+
+                // 解析分区信息
+                const partitions = [];
+                let offset = 24; // 头部大小
+
+                for (let i = 0; i < partNum; i++) {
+                    if (offset + 40 > arrayBuffer.byteLength) {
+                        throw new Error('文件数据不足，无法解析所有分区');
+                    }
+
+                    const partition = {
+                        name: this.readString(dataView, offset, 16).replace(/\0/g, ''),
+                        size: this.readUint64(dataView, offset + 16, true),
+                        offset: this.readUint64(dataView, offset + 24, true),
+                        mask_flags: this.readUint64(dataView, offset + 32, true)
+                    };
+
+                    // 调试信息
+                    console.log(`分区 ${i}:`, {
+                        name: partition.name,
+                        nameLength: partition.name.length,
+                        size: partition.size.toString(16),
+                        offset: partition.offset.toString(16),
+                        mask_flags: partition.mask_flags.toString(16)
+                    });
+
+                    partitions.push(partition);
+                    offset += 40; // 每个分区结构体40字节 (16+8+8+8)
+                }
+
+                // 计算校验和
+                const calculatedChecksum = this.calculateChecksum(dataView, partNum);
+                if (calculatedChecksum !== checksum) {
+                    console.warn('校验和不匹配，计算值:', calculatedChecksum, '存储值:', checksum);
+                }
+
+                return {
+                    magic,
+                    version,
+                    partNum,
+                    checksum,
+                    calculatedChecksum,
+                    partitions
+                };
+            }
+
+            readString(dataView, offset, length) {
+                let result = '';
+                for (let i = 0; i < length; i++) {
+                    const charCode = dataView.getUint8(offset + i);
+                    if (charCode === 0) break;
+                    result += String.fromCharCode(charCode);
+                }
+
+                // 调试信息：显示原始字节数据
+                const rawBytes = [];
+                for (let i = 0; i < length; i++) {
+                    rawBytes.push(dataView.getUint8(offset + i));
+                }
+                console.log(`分区名称原始字节 [${offset}-${offset+length}]:`, rawBytes);
+                console.log(`解析结果: "${result}"`);
+
+                return result;
+            }
+
+            readUint64(dataView, offset, littleEndian) {
+                // 由于JavaScript的限制，我们分别读取高32位和低32位
+                const low = dataView.getUint32(offset, littleEndian);
+                const high = dataView.getUint32(offset + 4, littleEndian);
+                return (BigInt(high) << 32n) + BigInt(low);
+            }
+
+            calculateChecksum(dataView, partNum) {
+                let checksum = 0;
+                const startOffset = 24; // 跳过头部
+                const partitionSize = 40; // 每个分区结构体40字节
+                const uint32Count = partitionSize / 4; // 40字节 / 4字节 = 10个uint32
+
+                console.log(`开始计算校验和，分区数量: ${partNum}`);
+                console.log(`起始偏移: 0x${startOffset.toString(16)}`);
+                console.log(`分区大小: ${partitionSize} 字节`);
+                console.log(`每个分区uint32数量: ${uint32Count}`);
+
+                // 按照C代码的实际逻辑（虽然它有bug）：重复计算第一个分区的校验和
+                for (let part = 0; part < partNum; part++) {
+                    // 注意：这里模拟C代码的bug，每次都从第一个分区开始
+                    const partOffset = startOffset; // 总是从第一个分区开始
+
+                    console.log(`\n分区 ${part} (但实际计算的是第一个分区，偏移: 0x${partOffset.toString(16)}):`);
+
+                    // 重复计算第一个分区的校验和
+                    for (let j = 0; j < uint32Count; j++) {
+                        const value = dataView.getUint32(partOffset + j * 4, true);
+                        checksum = (checksum + value) & 0xFFFFFFFF; // 保持32位，防止溢出
+                        console.log(`  [${j}]: 0x${value.toString(16).padStart(8, '0')} (${value})`);
+                    }
+                }
+
+                console.log(`\n最终校验和: 0x${checksum.toString(16).toUpperCase()}`);
+                return checksum;
+            }
+
+            displayResults(partitionData) {
+                this.resultsSection.style.display = 'block';
+
+                // 显示分区表概览
+                this.displayPartitionOverview(partitionData);
+
+                // 显示分区详细信息
+                this.displayPartitionDetails(partitionData.partitions);
+            }
+
+            displayPartitionOverview(partitionData) {
+                const infoItems = [
+                    { label: '魔数', value: partitionData.magic },
+                    { label: '版本', value: partitionData.version },
+                    { label: '分区数量', value: partitionData.partNum.toString() },
+                    { label: '存储校验和', value: '0x' + partitionData.checksum.toString(16).toUpperCase() },
+                    { label: '计算校验和', value: '0x' + partitionData.calculatedChecksum.toString(16).toUpperCase() },
+                    { label: '校验状态', value: partitionData.checksum === partitionData.calculatedChecksum ? '✓ 通过' : '✗ 不匹配' }
+                ];
+
+                this.infoGrid.innerHTML = infoItems.map(item => `
+                    <div class="info-item">
+                        <div class="info-label">${item.label}</div>
+                        <div class="info-value">${item.value}</div>
+                    </div>
+                `).join('');
+            }
+
+            displayPartitionDetails(partitions) {
+                this.partitionTableBody.innerHTML = partitions.map((partition, index) => {
+                    const description = this.getPartitionDescription(partition.name);
+                    return `
+                        <tr>
+                            <td>${index}</td>
+                            <td><strong>${partition.name}</strong></td>
+                            <td>0x${partition.offset.toString(16).toUpperCase()}</td>
+                            <td>${this.formatSize(partition.size)}</td>
+                            <td>${this.getMaskFlagsDescription(partition.mask_flags)}</td>
+                            <td>${description}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            getPartitionDescription(name) {
+                const descriptions = {
+                    'bootloader': '引导加载程序分区',
+                    'reserved': '保留分区',
+                    'cache': '缓存分区',
+                    'env': '环境变量分区',
+                    'key': '密钥分区',
+                    'secure': '安全分区',
+                    'system': '系统分区',
+                    'data': '数据分区',
+                    'recovery': '恢复分区',
+                    'ce_system': 'CE系统分区',
+                    'ce_storage': 'CE存储分区'
+                };
+                return descriptions[name] || '用户自定义分区';
+            }
+
+            getMaskFlagsDescription(maskFlags) {
+                const flags = [];
+                if (maskFlags & 1n) flags.push('STORE_CODE');
+                if (maskFlags & 2n) flags.push('STORE_CACHE');
+                if (maskFlags & 4n) flags.push('STORE_DATA');
+
+                if (flags.length === 0) {
+                    return `0x${maskFlags.toString(16).toUpperCase()} (未知)`;
+                }
+                return `0x${maskFlags.toString(16).toUpperCase()} (${flags.join(', ')})`;
+            }
+
+            formatSize(size) {
+                if (size === 0n) return '0 Bytes';
+                const k = 1024n;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+                let i = 0;
+                let sizeNum = Number(size);
+
+                while (sizeNum >= 1024 && i < sizes.length - 1) {
+                    sizeNum /= 1024;
+                    i++;
+                }
+
+                return sizeNum.toFixed(2) + ' ' + sizes[i];
+            }
+
+            showError(message) {
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error-message';
+                errorDiv.textContent = message;
+
+                this.uploadSection.appendChild(errorDiv);
+
+                setTimeout(() => {
+                    errorDiv.remove();
+                }, 5000);
+            }
+
+            showSuccess(message) {
+                const successDiv = document.createElement('div');
+                successDiv.className = 'success-message';
+                successDiv.textContent = message;
+
+                this.uploadSection.appendChild(successDiv);
+
+                setTimeout(() => {
+                    successDiv.remove();
+                }, 3000);
+            }
+        }
+
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            new PartitionParser();
+        });
+    </script>
+</body>
+</html>

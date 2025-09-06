@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>skmac分区修改</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        input[type="file"], input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        input[type="file"] {
+            background-color: #f9f9f9;
+        }
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 5px rgba(0,123,255,0.3);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .btn {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        .btn:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+
+
+        <div class="form-group">
+            <label for="fileInput">选择二进制文件：</label>
+            <input type="file" id="fileInput" name="fileInput" accept="*/*">
+        </div>
+
+        <div class="form-group">
+            <label for="snInput">SN：<span id="snDisplay" style="color: #666; font-weight: normal;"></span></label>
+            <input type="text" id="snInput" name="snInput" placeholder="请输入新的SN">
+        </div>
+
+        <div class="form-group">
+            <label for="macInput">MAC：<span id="macDisplay" style="color: #666; font-weight: normal;"></span></label>
+            <input type="text" id="macInput" name="macInput" placeholder="请输入新的MAC地址">
+        </div>
+
+        <div class="form-group">
+            <label for="stbIdInput">STB ID：<span id="stbIdDisplay" style="color: #666; font-weight: normal;"></span></label>
+            <input type="text" id="stbIdInput" name="stbIdInput" placeholder="请输入新的STB ID">
+        </div>
+
+        <button class="btn" id="processBtn" onclick="processFile()">读取文件</button>
+        <button class="btn" id="saveBtn" onclick="saveFile()" style="background-color: #28a745; margin-top: 10px;">保存并下载</button>
+
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        function processFile() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert('请先选择一个文件');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const arrayBuffer = e.target.result;
+                    const uint8Array = new Uint8Array(arrayBuffer);
+
+                    // 检查文件大小是否足够
+                    if (uint8Array.length < 138) {
+                        alert('文件太小，无法读取所需的数据');
+                        return;
+                    }
+
+                    // 读取SN (字节4-18，共15个字节)
+                    let sn = '';
+                    for (let i = 4; i < 19; i++) {
+                        sn += String.fromCharCode(uint8Array[i]);
+                    }
+
+                    // 读取MAC (字节132开始，共6个字节)
+                    let mac = '';
+                    for (let i = 132; i < 138; i++) {
+                        mac += uint8Array[i].toString(16).padStart(2, '0');
+                    }
+                    mac = mac.toUpperCase();
+
+                    // 读取STB ID (字节68-99，共32个字节)
+                    let stbId = '';
+                    for (let i = 68; i < 100; i++) {
+                        stbId += String.fromCharCode(uint8Array[i]);
+                    }
+
+                    // 更新显示标签
+                    document.getElementById('snDisplay').textContent = `(原值: ${sn})`;
+                    document.getElementById('macDisplay').textContent = `(原值: ${mac})`;
+                    document.getElementById('stbIdDisplay').textContent = `(原值: ${stbId})`;
+
+                    // 将原值填入输入框作为默认值
+                    document.getElementById('snInput').value = sn;
+                    document.getElementById('macInput').value = mac;
+                    document.getElementById('stbIdInput').value = stbId;
+
+                    // 显示结果信息
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.innerHTML = `
+                        <strong>文件处理完成！</strong><br>
+                        文件名: ${file.name}<br>
+                        文件大小: ${(file.size / 1024).toFixed(2)} KB<br>
+                        读取的字节数: ${uint8Array.length}
+                    `;
+                    resultDiv.style.display = 'block';
+
+                } catch (error) {
+                    alert('处理文件时出错: ' + error.message);
+                    console.error('Error processing file:', error);
+                }
+            };
+
+            reader.onerror = function() {
+                alert('读取文件时出错');
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // 文件选择变化时清空显示
+        document.getElementById('fileInput').addEventListener('change', function() {
+            // 清空显示内容
+            document.getElementById('snDisplay').textContent = '';
+            document.getElementById('macDisplay').textContent = '';
+            document.getElementById('stbIdDisplay').textContent = '';
+
+            // 清空输入框
+            document.getElementById('snInput').value = '';
+            document.getElementById('macInput').value = '';
+            document.getElementById('stbIdInput').value = '';
+
+            // 隐藏结果区域
+            document.getElementById('result').style.display = 'none';
+        });
+
+
+        // 填充字符串函数
+        function FillString(str, fillChar, length, isLeft) {
+            while(str.length < length) {
+                if(isLeft) {
+                    str = fillChar + str;
+                } else {
+                    str = str + fillChar;
+                }
+            }
+            return str;
+        }
+
+        // 插入字符串函数
+        function InsertString(str, insertChar, interval) {
+            var result = "";
+            for(var i = 0; i < str.length; i++) {
+                if(i > 0 && i % interval === 0) {
+                    result += insertChar;
+                }
+                result += str[i];
+            }
+            return result;
+        }
+
+        // 计算文件校验码
+        function calculateChecksum(uint8Array) {
+            // 跳过前两个字节（校验码位置），从第3个字节开始计算
+            let vSum = 0;
+            for(let i = 2; i < uint8Array.length; i++) {
+                vSum += uint8Array[i];
+            }
+
+            // 转换为16进制并确保是4位
+            let hexSum = vSum.toString(16).toUpperCase();
+            while(hexSum.length < 4) {
+                hexSum = "0" + hexSum;
+            }
+
+            // 小端模式：低字节在前，高字节在后
+            const highByte = parseInt(hexSum.substr(0, 2), 16);
+            const lowByte = parseInt(hexSum.substr(2, 2), 16);
+
+            return [lowByte, highByte];
+        }
+
+        // 保存文件函数
+        function saveFile() {
+            const fileInput = document.getElementById('fileInput');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert('请先选择一个文件');
+                return;
+            }
+
+            const snInput = document.getElementById('snInput').value;
+            const macInput = document.getElementById('macInput').value;
+            const stbIdInput = document.getElementById('stbIdInput').value;
+
+            if (!snInput || !macInput || !stbIdInput) {
+                alert('请填写所有字段');
+                return;
+            }
+
+            // 验证MAC地址格式（6位十六进制）
+            if (!/^[0-9A-Fa-f]{12}$/.test(macInput)) {
+                alert('MAC地址必须是12位十六进制字符');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const arrayBuffer = e.target.result;
+                    const uint8Array = new Uint8Array(arrayBuffer);
+
+                    // 检查文件大小是否足够
+                    if (uint8Array.length < 138) {
+                        alert('文件太小，无法写入所需的数据');
+                        return;
+                    }
+
+                    // 创建新的ArrayBuffer副本
+                    const newArrayBuffer = arrayBuffer.slice(0);
+                    const newUint8Array = new Uint8Array(newArrayBuffer);
+
+                    // 写入新的SN (字节4-18，共15个字节)
+                    const snBytes = new TextEncoder().encode(snInput.padEnd(15, '\0').substring(0, 15));
+                    for (let i = 0; i < 15; i++) {
+                        newUint8Array[4 + i] = snBytes[i] || 0;
+                    }
+
+                    // 写入新的MAC (字节132-137，共6个字节)
+                    const macBytes = macInput.match(/.{1,2}/g).map(byte => parseInt(byte, 16));
+                    for (let i = 0; i < 6; i++) {
+                        newUint8Array[132 + i] = macBytes[i] || 0;
+                    }
+
+                    // 写入新的STB ID (字节68-99，共32个字节)
+                    const stbIdBytes = new TextEncoder().encode(stbIdInput.padEnd(32, '\0').substring(0, 32));
+                    for (let i = 0; i < 32; i++) {
+                        newUint8Array[68 + i] = stbIdBytes[i] || 0;
+                    }
+
+                    // 计算并写入新的校验码到前两个字节
+                    try {
+                        const checksumBytes = calculateChecksum(newUint8Array);
+                        if (checksumBytes.length >= 2) {
+                            newUint8Array[0] = checksumBytes[0];
+                            newUint8Array[1] = checksumBytes[1];
+                        }
+                    } catch (checksumError) {
+                        console.warn('校验码计算失败:', checksumError.message);
+                        // 继续执行，不阻止文件下载
+                    }
+
+                    // 创建下载链接
+                    const blob = new Blob([newArrayBuffer], { type: 'application/octet-stream' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `modified_${file.name}`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+
+                    alert('文件已成功修改并下载！');
+
+                } catch (error) {
+                    alert('保存文件时出错: ' + error.message);
+                    console.error('Error saving file:', error);
+                }
+            };
+
+            reader.onerror = function() {
+                alert('读取文件时出错');
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+    </script>
+</body>
+</html>
